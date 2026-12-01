@@ -11,11 +11,13 @@ const USAGE = [
   "Options:",
   "  --with-dependencies  Also list each package's dependencies.",
   "  --no-cache           Ignore cached entries for this run.",
+  "  -v, --version        Show the version and exit.",
   "  -h, --help           Show this help and exit.",
   "",
   "Environment:",
   "  CACHE_TTL_HOURS      How long a cached response stays valid",
   "                       (default: 12, 0 = forever).",
+  "  NO_COLOR             Disable colors (they are off outside a terminal).",
   "",
   "Cached responses live in ~/.cache/npm-get-author-packages.",
   "",
@@ -28,10 +30,11 @@ const SHORT_USAGE =
 
 /**
  * @param {string[]} argv arguments without the node binary and script path
- * @returns {{ help: boolean, user: string | null, withDependencies: boolean, useCache: boolean }}
+ * @returns {{ help: boolean, version: boolean, user: string | null, withDependencies: boolean, useCache: boolean }}
  */
 function parseArgs(argv) {
   const help = argv.includes("-h") || argv.includes("--help");
+  const version = argv.includes("-v") || argv.includes("--version");
 
   // A flag in the first position is a missing username, not a login - without
   // this, `npm-get-author-packages --no-cache` would query for "--no-cache".
@@ -40,6 +43,7 @@ function parseArgs(argv) {
 
   return {
     help,
+    version,
     user,
     withDependencies: argv.includes("--with-dependencies"),
     useCache: !argv.includes("--no-cache"),

@@ -10,10 +10,15 @@ const { getUserPackages } = require("./registry");
  * @returns {Promise<number>}
  */
 async function run(argv) {
-  const { help, user, withDependencies, useCache } = parseArgs(argv);
+  const { help, version, user, withDependencies, useCache } = parseArgs(argv);
 
   if (help) {
     console.log(USAGE);
+    return 0;
+  }
+
+  if (version) {
+    console.log(require("../package.json").version);
     return 0;
   }
 

@@ -13,7 +13,7 @@
     "url": "git+ssh://git@github.com/piecioshka/npm-get-author-packages.git"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=20"
   },
   "main": "index.js",
   "files": [
@@ -47,6 +47,6 @@
     "test": "node --test"
   },
   "devDependencies": {
-    "@types/node": "^18.19.130"
+    "@types/node": "^26.6.11"
   }
 }

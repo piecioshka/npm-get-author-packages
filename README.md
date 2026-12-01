@@ -18,8 +18,8 @@
 ## Features
 
 - ✅ Show a list of all npm packages of the passed author with the creation date
-- ✅ Add `[TS]` icon if package is written in TypeScript
-- ✅ Add `[CLI]` icon if package support CLI
+- ✅ Add `[TS]` icon if package ships TypeScript types (`types`, `typings` or `exports`)
+- ✅ Add `[CLI]` icon if package declares a `bin`
 - ✅ Display package dependencies with `--with-dependencies` flag
 - 💾 Cache registry responses on disk, so a rerun costs no requests at all
 
@@ -39,6 +39,10 @@ npm-get-author-packages <username> [--with-dependencies] [--no-cache]
 
 - `--with-dependencies` - Display the list of dependencies for each package
 - `--no-cache` - Ignore cached entries for this run and query the registry
+- `-v`, `--version` - Print the version and exit
+
+Colors are used only in a terminal. Set `NO_COLOR=1` to turn them off there
+too; in a pipe or a file the badges read `[TS]` and `[CLI]`.
 
 ## Example
 

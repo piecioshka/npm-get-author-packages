@@ -76,6 +76,106 @@ async function* fetchUserPackages(username, useCache = true) {
   }
 }
 
+// How many packument requests may be in flight at once. Sequential requests
+// made a 50-package author take seconds; unbounded ones hammer the registry.
+const CONCURRENCY = 8;
+
+/**
+ * Maps items through an async function with at most `limit` calls running at
+ * once. The result keeps the order of `items`, not the order of completion.
+ * @template T, R
+ * @param {T[]} items
+ * @param {number} limit
+ * @param {(item: T) => Promise<R>} mapper
+ * @returns {Promise<R[]>}
+ */
+async function mapWithConcurrency(items, limit, mapper) {
+  const results = new Array(items.length);
+  let next = 0;
+
+  async function worker() {
+    while (next < items.length) {
+      const index = next++;
+      results[index] = await mapper(items[index]);
+    }
+  }
+
+  const workers = Array.from({ length: Math.min(limit, items.length) }, worker);
+  await Promise.all(workers);
+
+  return results;
+}
+
+/**
+ * A package is a CLI when its manifest declares an executable. The `bin`
+ * field is either a path (the binary takes the package name) or a map of
+ * binary names to paths.
+ * @param {{ bin?: unknown }} manifest
+ * @returns {boolean}
+ */
+function hasBin(manifest) {
+  const { bin } = manifest;
+
+  if (typeof bin === "string") {
+    return bin.trim() !== "";
+  }
+
+  return bin !== null && typeof bin === "object" && Object.keys(bin).length > 0;
+}
+
+/**
+ * Looks for a `types` condition anywhere in an `exports` value - conditions
+ * nest (`{ ".": { import: { types } } }`) and fallbacks come as arrays.
+ * @param {unknown} exportsField
+ * @returns {boolean}
+ */
+function exportsHaveTypes(exportsField) {
+  if (Array.isArray(exportsField)) {
+    return exportsField.some(exportsHaveTypes);
+  }
+
+  if (exportsField === null || typeof exportsField !== "object") {
+    return false;
+  }
+
+  return Object.entries(exportsField).some(
+    ([key, value]) =>
+      (key === "types" && typeof value === "string") || exportsHaveTypes(value),
+  );
+}
+
+/**
+ * A package ships TypeScript declarations when it points to them with
+ * `types`, its alias `typings`, or a `types` condition in `exports`.
+ * @param {{ types?: unknown, typings?: unknown, exports?: unknown }} manifest
+ * @returns {boolean}
+ */
+function hasTypeDefinitions(manifest) {
+  return Boolean(
+    manifest.types || manifest.typings || exportsHaveTypes(manifest.exports),
+  );
+}
+
+/**
+ * The registry records the first publish as `time.created`. Older documents
+ * without it fall back to the earliest timestamp listed.
+ * @param {{ time?: Record<string, string> }} packageData
+ * @returns {Date}
+ */
+function getCreationDate(packageData) {
+  const time = packageData.time ?? {};
+
+  if (time.created) {
+    return new Date(time.created);
+  }
+
+  const stamps = Object.values(time)
+    .map((value) => new Date(value))
+    .filter((date) => !Number.isNaN(date.getTime()));
+
+  return new Date(Math.min(...stamps.map((date) => date.getTime())));
+}
+
 /**
  * @param {string} username
  * @param {{ withDependencies?: boolean, useCache?: boolean }} options
@@ -83,40 +183,44 @@ async function* fetchUserPackages(username, useCache = true) {
  */
 async function getUserPackages(username, options = {}) {
   const { withDependencies = false, useCache = true } = options;
-  const result = [];
+  const summaries = [];
 
   for await (const pkg of fetchUserPackages(username, useCache)) {
-    const summary = pkg.package;
+    summaries.push(pkg.package);
+  }
+
+  return mapWithConcurrency(summaries, CONCURRENCY, async (summary) => {
     const packageName = summary.name;
-    const isCLI = summary.keywords.includes("cli");
     const packageData = await makeRequest(
       `${REGISTRY_URL}/${packageName}`,
       useCache,
     );
 
-    const versions = Object.keys(packageData.time);
-    const createdAt = new Date(packageData.time[versions[0]]);
-
-    const latestVersion = packageData["dist-tags"].latest;
-    const hasTypes = packageData.versions[latestVersion].types;
+    const latestVersion = packageData["dist-tags"]?.latest;
+    const latest = packageData.versions?.[latestVersion] ?? {};
 
     const packageInfo = {
-      date: createdAt,
+      date: getCreationDate(packageData),
       name: packageName,
       version: summary.version,
-      hasTypes,
-      isCLI,
+      hasTypes: hasTypeDefinitions(latest),
+      isCLI: hasBin(latest),
     };
 
     if (withDependencies) {
-      packageInfo.dependencies =
-        packageData.versions[latestVersion].dependencies || {};
+      packageInfo.dependencies = latest.dependencies || {};
     }
 
-    result.push(packageInfo);
-  }
-
-  return result;
+    return packageInfo;
+  });
 }
 
-module.exports = { getUserPackages, fetchUserPackages, makeRequest };
+module.exports = {
+  getUserPackages,
+  fetchUserPackages,
+  makeRequest,
+  mapWithConcurrency,
+  hasBin,
+  hasTypeDefinitions,
+  getCreationDate,
+};

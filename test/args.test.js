@@ -6,6 +6,7 @@ const { parseArgs } = require("../src/args");
 test("a bare username is parsed with the defaults", () => {
   assert.deepEqual(parseArgs(["piecioshka"]), {
     help: false,
+    version: false,
     user: "piecioshka",
     withDependencies: false,
     useCache: true,
@@ -43,4 +44,11 @@ test("help is requested by -h and --help", () => {
   assert.equal(parseArgs(["--help"]).help, true);
   assert.equal(parseArgs(["piecioshka", "--help"]).help, true);
   assert.equal(parseArgs(["piecioshka"]).help, false);
+});
+
+test("version is requested by -v and --version", () => {
+  assert.equal(parseArgs(["-v"]).version, true);
+  assert.equal(parseArgs(["--version"]).version, true);
+  assert.equal(parseArgs(["-v"]).user, null);
+  assert.equal(parseArgs(["piecioshka"]).version, false);
 });
